@@ -305,3 +305,66 @@ func TestMutateRPCErrorIsNotAmbiguous(t *testing.T) {
 		t.Fatalf("want a plain APIError, got %v", err)
 	}
 }
+
+func TestMutateDropsInvalidSession(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	var logins atomic.Int32
+	srv.Handle("auth", authHandler(&logins))
+	srv.Handle("mail.set", func(call testutils.Call) (any, *testutils.RPCError) {
+		if call.Session == "session-1" {
+			return nil, &testutils.RPCError{Code: 253, Message: "This Auth-ID is invalid"}
+		}
+		return true, nil
+	})
+
+	c := newClient(t, srv.URL)
+	if err := c.Mutate(context.Background(), "mail.set", nil, nil); !errors.Is(err, client.ErrAuthentication) {
+		t.Fatalf("want ErrAuthentication, got %v", err)
+	}
+	for range 2 {
+		if err := c.Mutate(context.Background(), "mail.set", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if logins.Load() != 2 || len(srv.Calls()) != 5 {
+		t.Fatalf("want 2 logins and 3 mutations, got %d logins and %d calls", logins.Load(), len(srv.Calls()))
+	}
+}
+
+func TestLateInvalidSessionKeepsNewerSession(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	var logins atomic.Int32
+	srv.Handle("auth", authHandler(&logins))
+	arrived, release := make(chan struct{}), make(chan struct{})
+	invalid := &testutils.RPCError{Code: 253, Message: "This Auth-ID is invalid"}
+	srv.Handle("mail.set", func(testutils.Call) (any, *testutils.RPCError) {
+		close(arrived)
+		<-release
+		return nil, invalid
+	})
+	srv.Handle("mail.get", func(call testutils.Call) (any, *testutils.RPCError) {
+		if call.Session == "session-1" {
+			return nil, invalid
+		}
+		return true, nil
+	})
+
+	c := newClient(t, srv.URL)
+	done := make(chan error)
+	go func() { done <- c.Mutate(context.Background(), "mail.set", nil, nil) }()
+	<-arrived
+	// The read replaces session-1 while the mutation is still in flight.
+	if err := c.Read(context.Background(), "mail.get", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, client.ErrAuthentication) {
+		t.Fatalf("want ErrAuthentication, got %v", err)
+	}
+	if err := c.Read(context.Background(), "mail.get", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if logins.Load() != 2 {
+		t.Fatalf("newer session was dropped: %d logins", logins.Load())
+	}
+}

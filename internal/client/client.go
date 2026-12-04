@@ -92,6 +92,10 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 		raw, err = c.roundTrip(ctx, method, params, session, mutating)
 	}
 	if err != nil {
+		// A mutation is not resent, but the next call must not reuse the session.
+		if mutating && errors.As(err, &apiErr) && apiErr.Code == codeInvalidAuthID {
+			c.dropSession(gen)
+		}
 		return err
 	}
 	if err := decodeResult(method, raw, out); err != nil {
