@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CLAUDE.md` requires English for everything in the repository, including issues and pull requests
 
 ### Changed
+- README: the status line no longer names 0.1.0 as the only release and links to the changelog instead
 - Renovate: `renovate.json` now extends `config:best-practices` (digest pinning) and automerges minor and patch updates for GitHub Actions, Go modules, Terraform and mise, grouped by ecosystem; it was an empty config before, and it requests reviews from the `maintainers` team. The rules match `terraform-provider-openprovider`
 
 ## [0.2.2] - 2026-11-17

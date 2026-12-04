@@ -5,7 +5,8 @@
 A Terraform provider for [mailbox.org](https://mailbox.org), built on the
 [JSON-RPC API](https://api.mailbox.org/v1/doc/methods/index.html).
 
-**Status:** pre-release. The first release (0.1.0) is read-only.
+**Status:** pre-release and read-only. See the [changelog](CHANGELOG.md) for what
+each release contains.
 
 ## Supported
 
