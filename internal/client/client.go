@@ -69,8 +69,10 @@ func (c *Client) Read(ctx context.Context, method string, params, out any) error
 	return c.call(ctx, method, params, out, false)
 }
 
-// Mutate performs a call with side effects. It is never resent automatically:
-// an invalid session is reported, and a failure after sending yields ErrAmbiguous.
+// Mutate performs a call with side effects. It is never resent automatically.
+// An error object from the API, including an invalid session, is returned as an
+// APIError; any other failure to get a usable answer after sending, including a
+// result that does not fit out, yields ErrAmbiguous.
 func (c *Client) Mutate(ctx context.Context, method string, params, out any) error {
 	return c.call(ctx, method, params, out, true)
 }
@@ -90,9 +92,19 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 		raw, err = c.roundTrip(ctx, method, params, session, mutating)
 	}
 	if err != nil {
+		// A mutation is not resent, but the next call must not reuse the session.
+		if mutating && errors.As(err, &apiErr) && apiErr.Code == codeInvalidAuthID {
+			c.dropSession(gen)
+		}
 		return err
 	}
-	return decodeResult(method, raw, out)
+	if err := decodeResult(method, raw, out); err != nil {
+		if mutating {
+			return fmt.Errorf("%w: %w", ErrAmbiguous, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func decodeResult(method string, raw json.RawMessage, out any) error {

@@ -35,7 +35,8 @@ var requestID atomic.Uint64
 
 // roundTrip performs one JSON-RPC call. A nil params is sent as "" as in the
 // documented examples for methods without parameters. mutating decides how a
-// failure after the request was sent is classified.
+// failure after the request was sent is classified: unless the API answered with
+// an error object, the outcome of a mutation is unknown.
 func (c *Client) roundTrip(ctx context.Context, method string, params any, session string, mutating bool) (json.RawMessage, error) {
 	if params == nil {
 		params = ""
@@ -68,6 +69,14 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	// unusable reports a request that was sent but got no usable answer.
+	unusable := func(err error) error {
+		if mutating {
+			return ambiguousErr(method, err)
+		}
+		return fmt.Errorf("mailbox.org %s: %w", method, err)
+	}
+
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, transportErr(method, err, mutating)
@@ -76,25 +85,29 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 	var out rpcResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("mailbox.org %s: http status %d: %w", method, resp.StatusCode, ErrTransport)
+			return nil, unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport))
 		}
-		return nil, fmt.Errorf("mailbox.org %s: invalid response: %w: %v", method, ErrDecode, err)
+		return nil, unusable(fmt.Errorf("invalid response: %w: %v", ErrDecode, err))
 	}
 	if out.Error != nil {
 		return nil, &APIError{Method: method, Code: out.Error.Code, Message: out.Error.Message, Data: out.Error.Data}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("mailbox.org %s: http status %d: %w", method, resp.StatusCode, ErrTransport)
+		return nil, unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport))
 	}
 	if out.Result == nil {
-		return nil, fmt.Errorf("mailbox.org %s: response has neither result nor error: %w", method, ErrDecode)
+		return nil, unusable(fmt.Errorf("response has neither result nor error: %w", ErrDecode))
 	}
 	return out.Result, nil
 }
 
 func transportErr(method string, err error, mutating bool) error {
 	if mutating {
-		return fmt.Errorf("mailbox.org %s: %w: %w", method, ErrAmbiguous, err)
+		return ambiguousErr(method, fmt.Errorf("%w: %w", ErrTransport, err))
 	}
 	return fmt.Errorf("mailbox.org %s: %w: %w", method, ErrTransport, err)
+}
+
+func ambiguousErr(method string, err error) error {
+	return fmt.Errorf("mailbox.org %s: %w: %w", method, ErrAmbiguous, err)
 }

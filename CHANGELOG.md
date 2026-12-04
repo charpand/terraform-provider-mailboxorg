@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.github/copilot-instructions.md` and `.github/agents/coding-agent.md` point GitHub Copilot and other coding agents to `CLAUDE.md`, as in `terraform-provider-openprovider`
 - `CLAUDE.md` requires English for everything in the repository, including issues and pull requests
 
+### Fixed
+- Client: a mutation that was sent but got no usable answer (non-JSON body, HTTP error status without a JSON-RPC error, neither result nor error, result of an unexpected type) now reports an unknown outcome instead of a plain transport or decode error ([#36](https://github.com/charpand/terraform-provider-mailboxorg/issues/36))
+- Client: a mutation that fails with an invalid session (error 253) drops that session, so the next call logs in again; the mutation is still not resent ([#37](https://github.com/charpand/terraform-provider-mailboxorg/issues/37))
+
 ### Changed
 - README: the status line no longer names 0.1.0 as the only release and links to the changelog instead
 - Renovate: `renovate.json` now extends `config:best-practices` (digest pinning) and automerges minor and patch updates for GitHub Actions, Go modules, Terraform and mise, grouped by ecosystem; it was an empty config before, and it requests reviews from the `maintainers` team. The rules match `terraform-provider-openprovider`

@@ -36,6 +36,16 @@ func (c *Client) refreshSession(ctx context.Context, seenGeneration uint64) (str
 	return c.session, nil
 }
 
+// dropSession forgets the session of seenGeneration, so that the next call logs
+// in again. A newer session obtained by another caller is kept.
+func (c *Client) dropSession(seenGeneration uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.generation == seenGeneration {
+		c.session = ""
+	}
+}
+
 // loginLocked calls auth; the caller must hold c.mu. The credentials never
 // appear in returned errors, which only carry the method name and API message.
 func (c *Client) loginLocked(ctx context.Context) error {

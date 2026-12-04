@@ -194,8 +194,8 @@ func TestMutateTransportFailureIsAmbiguous(t *testing.T) {
 	srv.Close()
 
 	err := c.Mutate(context.Background(), "mail.set", nil, nil)
-	if !errors.Is(err, client.ErrAmbiguous) {
-		t.Fatalf("want ErrAmbiguous, got %v", err)
+	if !errors.Is(err, client.ErrAmbiguous) || !errors.Is(err, client.ErrTransport) {
+		t.Fatalf("want ErrAmbiguous and ErrTransport, got %v", err)
 	}
 	err = c.Read(context.Background(), "mail.get", nil, nil)
 	if !errors.Is(err, client.ErrTransport) || errors.Is(err, client.ErrAmbiguous) {
@@ -244,5 +244,127 @@ func TestAPIErrorIncludesStringDetail(t *testing.T) {
 	}
 	if (&client.APIError{Method: "m", Code: 7, Message: "x", Data: map[string]any{"a": 1}}).Error() != "mailbox.org m: error 7: x" {
 		t.Fatal("non-string data must not be printed")
+	}
+}
+
+func TestUnusableResponses(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"non-JSON body", http.StatusOK, "<html>not json</html>", client.ErrDecode},
+		{"gateway error", http.StatusBadGateway, "<html>bad gateway</html>", client.ErrTransport},
+		{"error status without RPC error", http.StatusInternalServerError, `{}`, client.ErrTransport},
+		{"neither result nor error", http.StatusOK, `{}`, client.ErrDecode},
+		{"unexpected result type", http.StatusOK, `{"result":42}`, client.ErrDecode},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var sent atomic.Int32
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("HPLS-AUTH") == "" {
+					_, _ = w.Write([]byte(`{"result":{"session":"s"}}`))
+					return
+				}
+				sent.Add(1)
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(ts.Close)
+			c := newClient(t, ts.URL)
+
+			var out []string
+			err := c.Mutate(context.Background(), "mail.blacklist.add", nil, &out)
+			if !errors.Is(err, client.ErrAmbiguous) || !errors.Is(err, tt.want) {
+				t.Fatalf("mutate: want ErrAmbiguous and %v, got %v", tt.want, err)
+			}
+			if sent.Load() != 1 {
+				t.Fatalf("mutation sent %d times", sent.Load())
+			}
+			err = c.Read(context.Background(), "mail.blacklist.list", nil, &out)
+			if errors.Is(err, client.ErrAmbiguous) || !errors.Is(err, tt.want) {
+				t.Fatalf("read: want plain %v, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestMutateRPCErrorIsNotAmbiguous(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	var logins atomic.Int32
+	srv.Handle("auth", authHandler(&logins))
+	srv.Handle("mail.set", func(testutils.Call) (any, *testutils.RPCError) {
+		return nil, &testutils.RPCError{Code: 8, Message: "no permission"}
+	})
+
+	err := newClient(t, srv.URL).Mutate(context.Background(), "mail.set", nil, nil)
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) || errors.Is(err, client.ErrAmbiguous) {
+		t.Fatalf("want a plain APIError, got %v", err)
+	}
+}
+
+func TestMutateDropsInvalidSession(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	var logins atomic.Int32
+	srv.Handle("auth", authHandler(&logins))
+	srv.Handle("mail.set", func(call testutils.Call) (any, *testutils.RPCError) {
+		if call.Session == "session-1" {
+			return nil, &testutils.RPCError{Code: 253, Message: "This Auth-ID is invalid"}
+		}
+		return true, nil
+	})
+
+	c := newClient(t, srv.URL)
+	if err := c.Mutate(context.Background(), "mail.set", nil, nil); !errors.Is(err, client.ErrAuthentication) {
+		t.Fatalf("want ErrAuthentication, got %v", err)
+	}
+	for range 2 {
+		if err := c.Mutate(context.Background(), "mail.set", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if logins.Load() != 2 || len(srv.Calls()) != 5 {
+		t.Fatalf("want 2 logins and 3 mutations, got %d logins and %d calls", logins.Load(), len(srv.Calls()))
+	}
+}
+
+func TestLateInvalidSessionKeepsNewerSession(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	var logins atomic.Int32
+	srv.Handle("auth", authHandler(&logins))
+	arrived, release := make(chan struct{}), make(chan struct{})
+	invalid := &testutils.RPCError{Code: 253, Message: "This Auth-ID is invalid"}
+	srv.Handle("mail.set", func(testutils.Call) (any, *testutils.RPCError) {
+		close(arrived)
+		<-release
+		return nil, invalid
+	})
+	srv.Handle("mail.get", func(call testutils.Call) (any, *testutils.RPCError) {
+		if call.Session == "session-1" {
+			return nil, invalid
+		}
+		return true, nil
+	})
+
+	c := newClient(t, srv.URL)
+	done := make(chan error)
+	go func() { done <- c.Mutate(context.Background(), "mail.set", nil, nil) }()
+	<-arrived
+	// The read replaces session-1 while the mutation is still in flight.
+	if err := c.Read(context.Background(), "mail.get", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, client.ErrAuthentication) {
+		t.Fatalf("want ErrAuthentication, got %v", err)
+	}
+	if err := c.Read(context.Background(), "mail.get", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if logins.Load() != 2 {
+		t.Fatalf("newer session was dropped: %d logins", logins.Load())
 	}
 }
