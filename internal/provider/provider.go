@@ -3,6 +3,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"time"
@@ -29,6 +30,9 @@ type providerModel struct {
 	APIKey   types.String `tfsdk:"api_key"`
 	BaseURL  types.String `tfsdk:"base_url"`
 	Timeout  types.Int64  `tfsdk:"timeout"`
+
+	MaxRetries   types.Int64 `tfsdk:"max_retries"`
+	MaxRetryWait types.Int64 `tfsdk:"max_retry_wait"`
 }
 
 // New returns a constructor for the provider.
@@ -70,6 +74,16 @@ func (p *mailboxorgProvider) Schema(_ context.Context, _ provider.SchemaRequest,
 				Optional:    true,
 				Description: "HTTP request timeout in seconds. Defaults to 60. Can also be set with MAILBOXORG_TIMEOUT.",
 			},
+			"max_retries": schema.Int64Attribute{
+				Optional: true,
+				Description: "How often a read is sent again after a temporary failure, from 0 to 10. " +
+					"Changes are never sent again. Defaults to 3. Can also be set with MAILBOXORG_MAX_RETRIES.",
+			},
+			"max_retry_wait": schema.Int64Attribute{
+				Optional: true,
+				Description: "Longest wait before one retry, in seconds, also when the API asks for more. " +
+					"Defaults to 30. Can also be set with MAILBOXORG_MAX_RETRY_WAIT.",
+			},
 		},
 	}
 }
@@ -84,6 +98,7 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 	for name, v := range map[string]interface{ IsUnknown() bool }{
 		"username": cfg.Username, "password": cfg.Password, "api_key": cfg.APIKey,
 		"base_url": cfg.BaseURL, "timeout": cfg.Timeout,
+		"max_retries": cfg.MaxRetries, "max_retry_wait": cfg.MaxRetryWait,
 	} {
 		if v.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(path.Root(name), "Unknown provider value",
@@ -96,16 +111,17 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 
 	baseURL := stringOrEnv(cfg.BaseURL, "MAILBOXORG_BASE_URL")
 
-	timeout := time.Duration(0)
-	if !cfg.Timeout.IsNull() {
-		timeout = time.Duration(cfg.Timeout.ValueInt64()) * time.Second
-	} else if env := os.Getenv("MAILBOXORG_TIMEOUT"); env != "" {
-		secs, err := strconv.Atoi(env)
-		if err != nil || secs <= 0 {
-			resp.Diagnostics.AddError("Invalid MAILBOXORG_TIMEOUT", "MAILBOXORG_TIMEOUT must be a positive number of seconds.")
-			return
-		}
-		timeout = time.Duration(secs) * time.Second
+	timeout, timeoutDiags := intSetting(cfg.Timeout, "timeout", "MAILBOXORG_TIMEOUT",
+		int64(client.DefaultTimeout/time.Second), 1, 3600)
+	retries, retryDiags := intSetting(cfg.MaxRetries, "max_retries", "MAILBOXORG_MAX_RETRIES",
+		client.DefaultMaxRetries, 0, 10)
+	retryWait, waitDiags := intSetting(cfg.MaxRetryWait, "max_retry_wait", "MAILBOXORG_MAX_RETRY_WAIT",
+		int64(client.DefaultMaxRetryWait/time.Second), 1, 3600)
+	resp.Diagnostics.Append(timeoutDiags...)
+	resp.Diagnostics.Append(retryDiags...)
+	resp.Diagnostics.Append(waitDiags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	clientCfg, diags := credentials(cfg)
@@ -113,7 +129,8 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	clientCfg.BaseURL, clientCfg.Timeout = baseURL, timeout
+	clientCfg.BaseURL, clientCfg.Timeout = baseURL, time.Duration(timeout)*time.Second
+	clientCfg.MaxRetries, clientCfg.MaxRetryWait = int(retries), time.Duration(retryWait)*time.Second
 
 	// No network call here: the client logs in on first use.
 	c, err := client.New(clientCfg)
@@ -168,6 +185,24 @@ func credentials(cfg providerModel) (client.Config, diag.Diagnostics) {
 			"Set the password attribute or the MAILBOXORG_PASSWORD environment variable, or use an API key (api_key).")
 	}
 	return client.Config{Username: username, Password: password}, diags
+}
+
+// intSetting reads a number from the configuration or else the environment and
+// checks that it is between lowest and highest.
+func intSetting(v types.Int64, attribute, env string, fallback, lowest, highest int64) (int64, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	value, source, err := fallback, attribute, error(nil)
+	switch {
+	case !v.IsNull():
+		value = v.ValueInt64()
+	case os.Getenv(env) != "":
+		source = env
+		value, err = strconv.ParseInt(os.Getenv(env), 10, 64)
+	}
+	if err != nil || value < lowest || value > highest {
+		diags.AddError("Invalid "+source, fmt.Sprintf("%s must be a number from %d to %d.", source, lowest, highest))
+	}
+	return value, diags
 }
 
 func stringOrEnv(v types.String, env string) string {

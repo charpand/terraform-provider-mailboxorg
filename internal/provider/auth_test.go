@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charpand/terraform-provider-mailboxorg/internal/provider"
+	"github.com/charpand/terraform-provider-mailboxorg/internal/testutils"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -173,5 +175,27 @@ data "mailboxorg_domain" "key" {
 	}
 	if withKey == 0 || withSession == 0 {
 		t.Fatalf("want requests from both providers, got %d with a key and %d with a session", withKey, withSession)
+	}
+}
+
+func TestDataSourceRetriesATemporaryFailure(t *testing.T) {
+	srv := fakeAPI(t)
+	authEnv(t, "", "", "")
+	var reads atomic.Int32
+	srv.Handle("domain.get", func(testutils.Call) (any, *testutils.RPCError) {
+		if reads.Add(1) == 1 {
+			return nil, &testutils.RPCError{Code: 494, Message: "unavailable"}
+		}
+		return map[string]any{"domain": "example.com"}, nil
+	})
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: protoV6Factories,
+		Steps: []resource.TestStep{{
+			Config: authConfig(srv.URL, fmt.Sprintf(`api_key = %q
+  max_retry_wait = 1`, canaryKey)),
+		}},
+	})
+	if reads.Load() < 2 {
+		t.Fatal("the read was not retried")
 	}
 }

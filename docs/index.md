@@ -109,6 +109,8 @@ keep the values of ordinary variables.
 
 - `api_key` (String, Sensitive) API key, instead of username and password; required for accounts with two-factor authentication. Can also be set with the MAILBOXORG_API_KEY environment variable.
 - `base_url` (String) API endpoint. Defaults to https://api.mailbox.org/v1/. Can also be set with MAILBOXORG_BASE_URL.
+- `max_retries` (Number) How often a read is sent again after a temporary failure, from 0 to 10. Changes are never sent again. Defaults to 3. Can also be set with MAILBOXORG_MAX_RETRIES.
+- `max_retry_wait` (Number) Longest wait before one retry, in seconds, also when the API asks for more. Defaults to 30. Can also be set with MAILBOXORG_MAX_RETRY_WAIT.
 - `password` (String, Sensitive) Password of the API user. Can also be set with the MAILBOXORG_PASSWORD environment variable.
 - `timeout` (Number) HTTP request timeout in seconds. Defaults to 60. Can also be set with MAILBOXORG_TIMEOUT.
 - `username` (String) mailbox.org API user. Can also be set with the MAILBOXORG_USERNAME environment variable.
