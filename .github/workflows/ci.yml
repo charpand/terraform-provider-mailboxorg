@@ -72,7 +72,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           cache: false # see the release job
-          install_args: go
+          install_args: go terraform
 
       - name: Run tests
         run: ./scripts/test
