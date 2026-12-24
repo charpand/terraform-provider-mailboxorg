@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Reads are retried after temporary failures, with exponential backoff and `Retry-After` support; `max_retries` and `max_retry_wait` set the limits. Changes are never retried ([#52](https://github.com/charpand/terraform-provider-mailboxorg/issues/52))
+- Debug log line per API request, without parameters or credentials
+- Error 218 names the DNS TXT record to create
 - Provider and client: API key authentication with `api_key` or `MAILBOXORG_API_KEY`, needed for accounts with two-factor authentication ([#51](https://github.com/charpand/terraform-provider-mailboxorg/issues/51))
 - Terraform and OpenTofu compatibility: CI runs the tests on Terraform 1.10, 1.11, 1.16 and 1.17 and OpenTofu 1.10 to 1.13; `./scripts/test-compat` does the same for one version, and OpenTofu is pinned in `mise.toml`
 - The write-only design for passwords (`design/write-only-secrets.md`), with tests of the state and saved plan files ([#49](https://github.com/charpand/terraform-provider-mailboxorg/issues/49))
@@ -17,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Client: HTTP redirects are no longer followed; they would send the credentials again and could replay a mutation
+- Provider: a `timeout` attribute of zero or less is now rejected instead of replaced by the default
 - Docs: the provider index page described the OpenProvider provider; it now describes mailbox.org and its authentication ([#50](https://github.com/charpand/terraform-provider-mailboxorg/issues/50))
 - Client: a mutation that was sent but got no usable answer (non-JSON body, HTTP error status without a JSON-RPC error, neither result nor error, result of an unexpected type) now reports an unknown outcome instead of a plain transport or decode error ([#36](https://github.com/charpand/terraform-provider-mailboxorg/issues/36))
 - Client: a mutation that fails with an invalid session (error 253) drops that session, so the next call logs in again; the mutation is still not resent ([#37](https://github.com/charpand/terraform-provider-mailboxorg/issues/37))
