@@ -46,6 +46,8 @@ data "mailboxorg_domain" "example" {
 | `api_key` | `MAILBOXORG_API_KEY` | |
 | `base_url` | `MAILBOXORG_BASE_URL` | `https://api.mailbox.org/v1/` |
 | `timeout` (seconds) | `MAILBOXORG_TIMEOUT` | `60` |
+| `max_retries` | `MAILBOXORG_MAX_RETRIES` | `3` |
+| `max_retry_wait` (seconds) | `MAILBOXORG_MAX_RETRY_WAIT` | `30` |
 
 Use `api_key` instead of a username and password, for example for accounts with
 two-factor authentication; see the [provider documentation](docs/index.md) for
@@ -56,6 +58,18 @@ domains the user manages (verified with a login that manages the domain). A
 reseller manages accounts, and domains belong to an account, so a login that
 does not manage the domain gets API error 8 (see below). Other API errors are
 reported unchanged.
+
+## Retries and logging
+
+Reads and the login are sent again after a transport error, HTTP status 429,
+502, 503 or 504, or API error 494, with growing delays. A `Retry-After` header
+is honoured up to `max_retry_wait`. mailbox.org documents no rate limits.
+Requests that change something are never sent again, because the first one may
+have been carried out. `timeout` applies to each attempt, so a read against an
+unreachable API can take several times as long.
+
+With `TF_LOG=DEBUG` the provider logs the method, attempt, HTTP status, error
+code and duration of every request, without parameters or credentials.
 
 ## Multiple logins
 

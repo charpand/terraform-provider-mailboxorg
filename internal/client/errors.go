@@ -10,6 +10,8 @@ const (
 	codeAccessDenied  = 2
 	codeNoPermission  = 8
 	codeInvalidAuthID = 253
+	// The DNS TXT record that proves ownership of a domain is missing.
+	codeDNSRecordMissing = 218
 	// Password login refused because the account uses two-factor authentication.
 	codeTwoFactorActive   = 488
 	codeAPIKeyRejected    = 493
@@ -48,12 +50,26 @@ func (e *APIError) Error() string {
 		msg += " (" + detail + ")"
 	}
 	switch e.Code {
+	case codeDNSRecordMissing:
+		msg += txtRecordHint(e.Data)
 	case codeTwoFactorActive:
 		msg += ". Create an API key in the mailbox.org console and use it instead of the password"
 	case codeAPIKeyRejected:
 		msg += ". Check the API key in the mailbox.org console, or create a new one if it expired or was deleted"
 	}
 	return msg
+}
+
+// txtRecordHint names the record that error 218 asks for. Only these two
+// documented, public values are printed: other data may echo request parameters.
+func txtRecordHint(data any) string {
+	record, _ := data.(map[string]any)
+	host, _ := record["host"].(string)
+	txt, _ := record["txt"].(string)
+	if host == "" || txt == "" {
+		return ""
+	}
+	return fmt.Sprintf(". Create a DNS TXT record for %s with the value %s", host, txt)
 }
 
 // Is lets errors.Is match the auth, permission and temporary codes. Messages are localised

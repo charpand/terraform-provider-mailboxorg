@@ -479,3 +479,17 @@ func TestNewRejectsBothAuthMethods(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainOwnershipErrorNamesTheTXTRecord(t *testing.T) {
+	err := &client.APIError{Method: "domain.add", Code: 218, Message: "wrong data", Data: map[string]any{
+		"host": "abc.example.com", "txt": "def", "pass": secretPassword,
+	}}
+	want := "mailbox.org domain.add: error 218: wrong data. Create a DNS TXT record for abc.example.com with the value def"
+	if err.Error() != want {
+		t.Fatalf("got %q", err.Error())
+	}
+	err.Data = map[string]any{"host": "abc.example.com"}
+	if err.Error() != "mailbox.org domain.add: error 218: wrong data" {
+		t.Fatalf("got %q", err.Error())
+	}
+}

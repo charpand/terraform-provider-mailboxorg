@@ -50,7 +50,7 @@ func (c *Client) dropSession(seenGeneration uint64) {
 // appear in returned errors, which only carry the method name and API message.
 func (c *Client) loginLocked(ctx context.Context) error {
 	c.session = ""
-	raw, err := c.roundTrip(ctx, "auth", map[string]string{"user": c.username, "pass": c.password}, "", false)
+	raw, err := c.send(ctx, "auth", map[string]string{"user": c.username, "pass": c.password}, "")
 	if err != nil {
 		return err
 	}
