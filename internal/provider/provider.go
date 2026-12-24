@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 var _ provider.Provider = &mailboxorgProvider{}
@@ -132,6 +133,8 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 	clientCfg.BaseURL, clientCfg.Timeout = baseURL, time.Duration(timeout)*time.Second
 	clientCfg.MaxRetries, clientCfg.MaxRetryWait = int(retries), time.Duration(retryWait)*time.Second
 
+	clientCfg.Observe = logRequest
+
 	// No network call here: the client logs in on first use.
 	c, err := client.New(clientCfg)
 	if err != nil {
@@ -140,6 +143,17 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 	}
 	resp.DataSourceData = c
 	resp.ResourceData = c
+}
+
+// logRequest writes a debug line per API request, visible with TF_LOG=DEBUG.
+func logRequest(ctx context.Context, request client.Request) {
+	tflog.Debug(ctx, "mailbox.org request", map[string]any{
+		"method":      request.Method,
+		"attempt":     request.Attempt,
+		"status":      request.Status,
+		"error_code":  request.Code,
+		"duration_ms": request.Duration.Milliseconds(),
+	})
 }
 
 // credentials picks the authentication method. A method set in the

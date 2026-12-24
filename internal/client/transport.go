@@ -39,11 +39,26 @@ type rpcResponse struct {
 
 var requestID atomic.Uint64
 
-// roundTrip performs one JSON-RPC call. A nil params is sent as "" as in the
+// roundTrip performs one JSON-RPC call and reports it to the observer.
+func (c *Client) roundTrip(ctx context.Context, method string, params any, session string, mutating bool, attempt int) (json.RawMessage, error) {
+	start, status := time.Now(), 0
+	raw, err := c.exchange(ctx, method, params, session, mutating, &status)
+	if c.observe != nil {
+		request := Request{Method: method, Attempt: attempt, Status: status, Duration: time.Since(start)}
+		var apiErr *APIError
+		if errors.As(err, &apiErr) {
+			request.Code = apiErr.Code
+		}
+		c.observe(ctx, request)
+	}
+	return raw, err
+}
+
+// exchange sends the request and reads the answer. A nil params is sent as "" as in the
 // documented examples for methods without parameters. mutating decides how a
 // failure after the request was sent is classified: unless the API answered with
 // an error object, the outcome of a mutation is unknown.
-func (c *Client) roundTrip(ctx context.Context, method string, params any, session string, mutating bool) (json.RawMessage, error) {
+func (c *Client) exchange(ctx context.Context, method string, params any, session string, mutating bool, status *int) (json.RawMessage, error) {
 	if params == nil {
 		params = ""
 	}
@@ -77,6 +92,7 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 		return nil, &retryableError{error: transportErr(method, err, mutating)}
 	}
 	defer func() { _ = resp.Body.Close() }()
+	*status = resp.StatusCode
 
 	// unusable reports a request that was sent but got no usable answer.
 	unusable := func(err error) error {

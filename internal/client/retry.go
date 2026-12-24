@@ -44,7 +44,7 @@ func retryableStatus(status int) bool {
 // exponential backoff. It must never be used for a mutation.
 func (c *Client) send(ctx context.Context, method string, params any, session string) (json.RawMessage, error) {
 	for attempt := 1; ; attempt++ {
-		raw, err := c.roundTrip(ctx, method, params, session, false)
+		raw, err := c.roundTrip(ctx, method, params, session, false, attempt)
 		var retryable *retryableError
 		if err == nil || attempt > c.maxRetries || !errors.As(err, &retryable) {
 			return raw, err

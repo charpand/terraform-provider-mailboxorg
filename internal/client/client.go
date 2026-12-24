@@ -33,6 +33,21 @@ type Config struct {
 	RetryBaseWait time.Duration
 	MaxRetryWait  time.Duration
 	HTTPClient    *http.Client
+	// Observe, if set, is called after every request that was sent.
+	Observe func(ctx context.Context, request Request)
+}
+
+// Request describes a sent request for logging. It deliberately has no
+// parameters, headers or bodies.
+type Request struct {
+	Method string
+	// Attempt counts from 1.
+	Attempt int
+	// Status is the HTTP status, or zero without a response.
+	Status int
+	// Code is the API error code, or zero without an error object.
+	Code     int
+	Duration time.Duration
 }
 
 // Client talks to the mailbox.org API. With an API key it sends the key on
@@ -48,6 +63,7 @@ type Client struct {
 	maxRetries    int
 	retryBaseWait time.Duration
 	maxRetryWait  time.Duration
+	observe       func(context.Context, Request)
 
 	mu         sync.Mutex
 	session    string
@@ -72,6 +88,7 @@ func New(cfg Config) (*Client, error) {
 		maxRetries:    cfg.MaxRetries,
 		retryBaseWait: cfg.RetryBaseWait,
 		maxRetryWait:  cfg.MaxRetryWait,
+		observe:       cfg.Observe,
 	}
 	if c.retryBaseWait <= 0 {
 		c.retryBaseWait = defaultRetryBaseWait
@@ -147,7 +164,7 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 // perform sends a mutation exactly once and everything else with retries.
 func (c *Client) perform(ctx context.Context, method string, params any, session string, mutating bool) (json.RawMessage, error) {
 	if mutating {
-		return c.roundTrip(ctx, method, params, session, true)
+		return c.roundTrip(ctx, method, params, session, true, 1)
 	}
 	return c.send(ctx, method, params, session)
 }
