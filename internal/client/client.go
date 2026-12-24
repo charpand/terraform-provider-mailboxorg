@@ -19,19 +19,23 @@ const DefaultTimeout = 60 * time.Second
 
 // Config configures a Client.
 type Config struct {
-	BaseURL    string
-	Username   string
-	Password   string
+	BaseURL  string
+	Username string
+	Password string
+	// APIKey is the alternative to Username and Password.
+	APIKey     string
 	Timeout    time.Duration
 	HTTPClient *http.Client
 }
 
-// Client talks to the mailbox.org API. It logs in lazily and shares one
-// session between concurrent callers. It is safe for concurrent use.
+// Client talks to the mailbox.org API. With an API key it sends the key on
+// every request. Otherwise it logs in lazily and shares one session between
+// concurrent callers. It is safe for concurrent use.
 type Client struct {
 	baseURL    string
 	username   string
 	password   string
+	apiKey     string
 	httpClient *http.Client
 
 	mu         sync.Mutex
@@ -41,13 +45,17 @@ type Client struct {
 
 // New builds a Client. No network call is made until the first request.
 func New(cfg Config) (*Client, error) {
-	if cfg.Username == "" || cfg.Password == "" {
-		return nil, errors.New("client: username and password are required")
+	switch {
+	case cfg.APIKey != "" && (cfg.Username != "" || cfg.Password != ""):
+		return nil, errors.New("client: set either an API key or a username and password, not both")
+	case cfg.APIKey == "" && (cfg.Username == "" || cfg.Password == ""):
+		return nil, errors.New("client: an API key or a username and password are required")
 	}
 	c := &Client{
 		baseURL:    cfg.BaseURL,
 		username:   cfg.Username,
 		password:   cfg.Password,
+		apiKey:     cfg.APIKey,
 		httpClient: cfg.HTTPClient,
 	}
 	if c.baseURL == "" {
@@ -83,6 +91,14 @@ func (c *Client) Mutate(ctx context.Context, method string, params, out any) err
 }
 
 func (c *Client) call(ctx context.Context, method string, params, out any, mutating bool) error {
+	if c.apiKey != "" {
+		raw, err := c.roundTrip(ctx, method, params, "", mutating)
+		if err != nil {
+			return err
+		}
+		return decode(method, raw, out, mutating)
+	}
+
 	session, gen, err := c.ensureSession(ctx)
 	if err != nil {
 		return err
@@ -103,6 +119,11 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 		}
 		return err
 	}
+	return decode(method, raw, out, mutating)
+}
+
+// decode decodes a result; for a mutation that failure leaves the outcome unknown.
+func decode(method string, raw json.RawMessage, out any, mutating bool) error {
 	if err := decodeResult(method, raw, out); err != nil {
 		if mutating {
 			return fmt.Errorf("%w: %w", ErrAmbiguous, err)

@@ -15,6 +15,7 @@ type Call struct {
 	Method  string
 	Params  json.RawMessage
 	Session string
+	APIKey  string
 }
 
 // Handler answers one JSON-RPC call. It returns the result value or, when
@@ -71,7 +72,7 @@ func (f *FakeServer) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	call := Call{Method: req.Method, Params: req.Params, Session: r.Header.Get("HPLS-AUTH")}
+	call := Call{Method: req.Method, Params: req.Params, Session: r.Header.Get("HPLS-AUTH"), APIKey: r.Header.Get("X-Api-Key")}
 
 	f.mu.Lock()
 	f.calls = append(f.calls, call)

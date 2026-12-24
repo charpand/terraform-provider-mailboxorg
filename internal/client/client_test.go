@@ -386,3 +386,96 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 		t.Fatal("the redirect was followed, so the credentials were sent again")
 	}
 }
+
+const secretAPIKey = "fake-api-key"
+
+func newKeyClient(t *testing.T, url string) *client.Client {
+	t.Helper()
+	c, err := client.New(client.Config{BaseURL: url, APIKey: secretAPIKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestAPIKeyIsSentWithoutLogin(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	srv.Handle("domain.get", func(testutils.Call) (any, *testutils.RPCError) { return true, nil })
+	srv.Handle("mail.set", func(testutils.Call) (any, *testutils.RPCError) { return true, nil })
+
+	c := newKeyClient(t, srv.URL)
+	if err := c.Read(context.Background(), "domain.get", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Mutate(context.Background(), "mail.set", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := srv.Calls()
+	if len(calls) != 2 {
+		t.Fatalf("want 2 calls and no auth, got %+v", calls)
+	}
+	for _, call := range calls {
+		if call.APIKey != secretAPIKey || call.Session != "" {
+			t.Fatalf("%s: want the API key and no session header", call.Method)
+		}
+	}
+}
+
+func TestAPIKeyErrors(t *testing.T) {
+	tests := []struct {
+		code int
+		want error
+		hint string
+	}{
+		{488, client.ErrAuthentication, "API key"},
+		{493, client.ErrAuthentication, "create a new one"},
+		{494, client.ErrTemporary, ""},
+		// Cannot happen with a key, but must not start a password login.
+		{253, client.ErrAuthentication, ""},
+	}
+	for _, tt := range tests {
+		srv := testutils.NewFakeServer(t)
+		srv.Handle("mail.get", func(testutils.Call) (any, *testutils.RPCError) {
+			return nil, &testutils.RPCError{Code: tt.code, Message: "message from the API"}
+		})
+
+		err := newKeyClient(t, srv.URL).Read(context.Background(), "mail.get", nil, nil)
+		if !errors.Is(err, tt.want) {
+			t.Fatalf("code %d: want %v, got %v", tt.code, tt.want, err)
+		}
+		if !strings.Contains(err.Error(), tt.hint) || strings.Contains(err.Error(), secretAPIKey) {
+			t.Fatalf("code %d: unexpected message %q", tt.code, err)
+		}
+		if len(srv.Calls()) != 1 {
+			t.Fatalf("code %d: want one request, got %d", tt.code, len(srv.Calls()))
+		}
+	}
+}
+
+func TestAPIKeyMutationWithUnknownOutcomeIsSentOnce(t *testing.T) {
+	var sent atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		sent.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	t.Cleanup(ts.Close)
+
+	err := newKeyClient(t, ts.URL).Mutate(context.Background(), "mail.set", nil, nil)
+	if !errors.Is(err, client.ErrAmbiguous) || sent.Load() != 1 {
+		t.Fatalf("want one request and ErrAmbiguous, got %d and %v", sent.Load(), err)
+	}
+	if strings.Contains(err.Error(), secretAPIKey) {
+		t.Fatal("error leaks the API key")
+	}
+}
+
+func TestNewRejectsBothAuthMethods(t *testing.T) {
+	for _, cfg := range []client.Config{
+		{APIKey: secretAPIKey, Username: "user"},
+		{APIKey: secretAPIKey, Password: secretPassword},
+	} {
+		if _, err := client.New(cfg); err == nil {
+			t.Fatal("expected error")
+		}
+	}
+}

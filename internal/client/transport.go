@@ -11,7 +11,11 @@ import (
 	"sync/atomic"
 )
 
-const sessionHeader = "HPLS-AUTH"
+const (
+	sessionHeader = "HPLS-AUTH"
+	// The API ignores an API key when a session header is sent as well.
+	apiKeyHeader = "X-Api-Key"
+)
 
 type rpcRequest struct {
 	JSONRPC string `json:"jsonrpc"`
@@ -56,7 +60,10 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 		return nil, fmt.Errorf("mailbox.org %s: build request: %w", method, err)
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	if session != "" {
+	switch {
+	case c.apiKey != "":
+		req.Header.Set(apiKeyHeader, c.apiKey)
+	case session != "":
 		req.Header.Set(sessionHeader, session)
 	}
 
