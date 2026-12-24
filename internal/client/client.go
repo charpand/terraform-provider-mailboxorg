@@ -60,6 +60,11 @@ func New(cfg Config) (*Client, error) {
 		}
 		c.httpClient = &http.Client{Timeout: timeout}
 	}
+	// A redirect would carry the credentials to another URL and, for 307 and
+	// 308, send a mutation a second time. The copy leaves the caller's client as it is.
+	httpClient := *c.httpClient
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.httpClient = &httpClient
 	return c, nil
 }
 

@@ -368,3 +368,21 @@ func TestLateInvalidSessionKeepsNewerSession(t *testing.T) {
 		t.Fatalf("newer session was dropped: %d logins", logins.Load())
 	}
 }
+
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	var followed atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Add(1) }))
+	t.Cleanup(target.Close)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(ts.Close)
+
+	err := newClient(t, ts.URL).Mutate(context.Background(), "mail.set", nil, nil)
+	if !errors.Is(err, client.ErrTransport) {
+		t.Fatalf("want ErrTransport, got %v", err)
+	}
+	if followed.Load() != 0 {
+		t.Fatal("the redirect was followed, so the credentials were sent again")
+	}
+}
