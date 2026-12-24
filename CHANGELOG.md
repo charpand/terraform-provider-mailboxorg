@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Terraform and OpenTofu compatibility: CI runs the tests on Terraform 1.10, 1.11, 1.16 and 1.17 and OpenTofu 1.10 to 1.13; `./scripts/test-compat` does the same for one version, and OpenTofu is pinned in `mise.toml`
+- The write-only design for passwords (`design/write-only-secrets.md`), with tests of the state and saved plan files ([#49](https://github.com/charpand/terraform-provider-mailboxorg/issues/49))
 - `./scripts/setup-hooks` installs a pre-commit hook (`scripts/pre-commit`) that formats, tidies `go.mod`, lints and scans the staged changes for secrets with `gitleaks`, so a leaked secret is caught before the push rather than by CI
 - `.github/copilot-instructions.md` and `.github/agents/coding-agent.md` point GitHub Copilot and other coding agents to `CLAUDE.md`, as in `terraform-provider-openprovider`
 - `CLAUDE.md` requires English for everything in the repository, including issues and pull requests

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs the tests against one Terraform or OpenTofu version, installed with mise:
+#   ./scripts/test-compat terraform 1.11.4
+#   ./scripts/test-compat opentofu 1.13.13
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+tool="${1:?usage: test-compat terraform|opentofu <version>}"
+version="${2:?usage: test-compat terraform|opentofu <version>}"
+
+case "$tool" in
+  terraform) binary=terraform ;;
+  opentofu) binary=tofu ;;
+  *) echo "unknown tool: $tool" >&2; exit 1 ;;
+esac
+
+mise install "$tool@$version"
+TF_ACC_TERRAFORM_PATH="$(mise where "$tool@$version")/$binary"
+export TF_ACC_TERRAFORM_PATH
+if [ "$tool" = opentofu ]; then
+  export TF_ACC_PROVIDER_HOST=registry.opentofu.org
+  export TF_ACC_PROVIDER_NAMESPACE=hashicorp
+fi
+
+echo "==> Testing with $("$TF_ACC_TERRAFORM_PATH" version | head -1)"
+./scripts/test -count=1
