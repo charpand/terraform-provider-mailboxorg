@@ -23,9 +23,16 @@ type Config struct {
 	Username string
 	Password string
 	// APIKey is the alternative to Username and Password.
-	APIKey     string
-	Timeout    time.Duration
-	HTTPClient *http.Client
+	APIKey  string
+	Timeout time.Duration
+	// MaxRetries is how often a read is sent again after a temporary failure.
+	// Zero disables retries; mutations are never retried.
+	MaxRetries int
+	// RetryBaseWait is the wait the backoff doubles from; MaxRetryWait caps the
+	// wait before one retry. Zero means the default.
+	RetryBaseWait time.Duration
+	MaxRetryWait  time.Duration
+	HTTPClient    *http.Client
 }
 
 // Client talks to the mailbox.org API. With an API key it sends the key on
@@ -37,6 +44,10 @@ type Client struct {
 	password   string
 	apiKey     string
 	httpClient *http.Client
+
+	maxRetries    int
+	retryBaseWait time.Duration
+	maxRetryWait  time.Duration
 
 	mu         sync.Mutex
 	session    string
@@ -57,6 +68,16 @@ func New(cfg Config) (*Client, error) {
 		password:   cfg.Password,
 		apiKey:     cfg.APIKey,
 		httpClient: cfg.HTTPClient,
+
+		maxRetries:    cfg.MaxRetries,
+		retryBaseWait: cfg.RetryBaseWait,
+		maxRetryWait:  cfg.MaxRetryWait,
+	}
+	if c.retryBaseWait <= 0 {
+		c.retryBaseWait = defaultRetryBaseWait
+	}
+	if c.maxRetryWait <= 0 {
+		c.maxRetryWait = DefaultMaxRetryWait
 	}
 	if c.baseURL == "" {
 		c.baseURL = DefaultBaseURL
@@ -76,7 +97,8 @@ func New(cfg Config) (*Client, error) {
 	return c, nil
 }
 
-// Read performs a repeatable (side-effect free) call. If the session turns out
+// Read performs a repeatable (side-effect free) call, retrying temporary
+// failures. If the session turns out
 // to be invalid it logs in again once and resends the request.
 func (c *Client) Read(ctx context.Context, method string, params, out any) error {
 	return c.call(ctx, method, params, out, false)
@@ -92,7 +114,7 @@ func (c *Client) Mutate(ctx context.Context, method string, params, out any) err
 
 func (c *Client) call(ctx context.Context, method string, params, out any, mutating bool) error {
 	if c.apiKey != "" {
-		raw, err := c.roundTrip(ctx, method, params, "", mutating)
+		raw, err := c.perform(ctx, method, params, "", mutating)
 		if err != nil {
 			return err
 		}
@@ -103,14 +125,14 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 	if err != nil {
 		return err
 	}
-	raw, err := c.roundTrip(ctx, method, params, session, mutating)
+	raw, err := c.perform(ctx, method, params, session, mutating)
 	var apiErr *APIError
 	if !mutating && errors.As(err, &apiErr) && apiErr.Code == codeInvalidAuthID {
 		session, err = c.refreshSession(ctx, gen)
 		if err != nil {
 			return err
 		}
-		raw, err = c.roundTrip(ctx, method, params, session, mutating)
+		raw, err = c.perform(ctx, method, params, session, mutating)
 	}
 	if err != nil {
 		// A mutation is not resent, but the next call must not reuse the session.
@@ -120,6 +142,14 @@ func (c *Client) call(ctx context.Context, method string, params, out any, mutat
 		return err
 	}
 	return decode(method, raw, out, mutating)
+}
+
+// perform sends a mutation exactly once and everything else with retries.
+func (c *Client) perform(ctx context.Context, method string, params any, session string, mutating bool) (json.RawMessage, error) {
+	if mutating {
+		return c.roundTrip(ctx, method, params, session, true)
+	}
+	return c.send(ctx, method, params, session)
 }
 
 // decode decodes a result; for a mutation that failure leaves the outcome unknown.

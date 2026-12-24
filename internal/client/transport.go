@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"sync/atomic"
+	"time"
 )
 
 const (
@@ -72,7 +74,7 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 		if ctxErr := ctx.Err(); ctxErr != nil && !mutating {
 			return nil, ctxErr
 		}
-		return nil, transportErr(method, err, mutating)
+		return nil, &retryableError{error: transportErr(method, err, mutating)}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -84,23 +86,35 @@ func (c *Client) roundTrip(ctx context.Context, method string, params any, sessi
 		return fmt.Errorf("mailbox.org %s: %w", method, err)
 	}
 
+	// temporary marks an error as worth retrying, for the statuses that say so.
+	temporary := func(err error) error {
+		if !retryableStatus(resp.StatusCode) {
+			return err
+		}
+		return &retryableError{error: err, after: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
+	}
+
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, transportErr(method, err, mutating)
+		return nil, &retryableError{error: transportErr(method, err, mutating)}
 	}
 
 	var out rpcResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
 		if resp.StatusCode != http.StatusOK {
-			return nil, unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport))
+			return nil, temporary(unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport)))
 		}
 		return nil, unusable(fmt.Errorf("invalid response: %w: %v", ErrDecode, err))
 	}
 	if out.Error != nil {
-		return nil, &APIError{Method: method, Code: out.Error.Code, Message: out.Error.Message, Data: out.Error.Data}
+		apiErr := &APIError{Method: method, Code: out.Error.Code, Message: out.Error.Message, Data: out.Error.Data}
+		if errors.Is(apiErr, ErrTemporary) {
+			return nil, &retryableError{error: apiErr}
+		}
+		return nil, temporary(apiErr)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport))
+		return nil, temporary(unusable(fmt.Errorf("http status %d: %w", resp.StatusCode, ErrTransport)))
 	}
 	if out.Result == nil {
 		return nil, unusable(fmt.Errorf("response has neither result nor error: %w", ErrDecode))
