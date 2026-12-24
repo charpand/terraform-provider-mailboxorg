@@ -211,7 +211,7 @@ func intSetting(v types.Int64, attribute, env string, fallback, lowest, highest 
 		value = v.ValueInt64()
 	case os.Getenv(env) != "":
 		source = env
-		value, err = strconv.ParseInt(os.Getenv(env), 10, 64)
+		value, err = strconv.ParseInt(os.Getenv(env), 10, 32)
 	}
 	if err != nil || value < lowest || value > highest {
 		diags.AddError("Invalid "+source, fmt.Sprintf("%s must be a number from %d to %d.", source, lowest, highest))
