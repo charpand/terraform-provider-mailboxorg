@@ -77,6 +77,46 @@ jobs:
       - name: Run tests
         run: ./scripts/test
 
+  # The write-only attributes behave per client, so the tests also run on the
+  # other supported Terraform and OpenTofu versions, and on 1.10 to check that
+  # older clients are refused clearly. Renovate does not update this list.
+  compat:
+    timeout-minutes: 30
+    name: compat (${{ matrix.tool }} ${{ matrix.version }})
+    runs-on: ubuntu-26.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: terraform, version: '1.10.5' }
+          - { tool: terraform, version: '1.11.4' }
+          - { tool: terraform, version: '1.16.7' }
+          - { tool: opentofu, version: '1.10.10' }
+          - { tool: opentofu, version: '1.11.14' }
+          - { tool: opentofu, version: '1.12.15' }
+          - { tool: opentofu, version: '1.13.13' }
+    steps:
+      # Records the job's network egress (audit mode) as the baseline for a
+      # later allowlist.
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false # see the release job
+          install_args: go
+
+      - name: Run tests
+        env:
+          TOOL: ${{ matrix.tool }}
+          VERSION: ${{ matrix.version }}
+        run: ./scripts/test-compat "$TOOL" "$VERSION"
+
   docs:
     # Docs are only re-validated for the code they're generated from; the
     # commit backing a release tag was already validated when it landed on main.
@@ -120,7 +160,7 @@ jobs:
   release:
     # Only cut a release once lint and test have confirmed the tagged commit is good.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint, test]
+    needs: [lint, test, compat]
     timeout-minutes: 30
     name: release
     runs-on: ubuntu-26.04-arm
