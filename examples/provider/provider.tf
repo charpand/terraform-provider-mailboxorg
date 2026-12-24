@@ -7,6 +7,7 @@ terraform {
 }
 
 # Credentials can also come from MAILBOXORG_USERNAME and MAILBOXORG_PASSWORD.
+# Instead of both, set api_key or MAILBOXORG_API_KEY.
 provider "mailboxorg" {
   username = var.mailboxorg_username
   password = var.mailboxorg_password

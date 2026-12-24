@@ -10,6 +10,10 @@ const (
 	codeAccessDenied  = 2
 	codeNoPermission  = 8
 	codeInvalidAuthID = 253
+	// Password login refused because the account uses two-factor authentication.
+	codeTwoFactorActive   = 488
+	codeAPIKeyRejected    = 493
+	codeAPIKeyUnavailable = 494
 )
 
 var (
@@ -19,6 +23,8 @@ var (
 	// The API uses it both for objects the caller may not manage and for objects
 	// that do not exist, so the two cannot be told apart.
 	ErrForbidden = errors.New("not permitted or does not exist")
+	// ErrTemporary is returned when the API says to try again later.
+	ErrTemporary = errors.New("temporary API failure")
 	// ErrTransport is returned when a request could not be completed or answered.
 	ErrTransport = errors.New("transport error")
 	// ErrDecode is returned when a response is not a valid JSON-RPC answer.
@@ -37,18 +43,28 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
+	msg := fmt.Sprintf("mailbox.org %s: error %d: %s", e.Method, e.Code, e.Message)
 	if detail, ok := e.Data.(string); ok && detail != "" {
-		return fmt.Sprintf("mailbox.org %s: error %d: %s (%s)", e.Method, e.Code, e.Message, detail)
+		msg += " (" + detail + ")"
 	}
-	return fmt.Sprintf("mailbox.org %s: error %d: %s", e.Method, e.Code, e.Message)
+	switch e.Code {
+	case codeTwoFactorActive:
+		msg += ". Create an API key in the mailbox.org console and use it instead of the password"
+	case codeAPIKeyRejected:
+		msg += ". Check the API key in the mailbox.org console, or create a new one if it expired or was deleted"
+	}
+	return msg
 }
 
-// Is lets errors.Is match the auth and permission codes. Messages are localised
+// Is lets errors.Is match the auth, permission and temporary codes. Messages are localised
 // by the API, so only the numeric code is ever inspected.
 func (e *APIError) Is(target error) bool {
 	switch target {
 	case ErrAuthentication:
-		return e.Code == codeAccessDenied || e.Code == codeInvalidAuthID
+		return e.Code == codeAccessDenied || e.Code == codeInvalidAuthID ||
+			e.Code == codeTwoFactorActive || e.Code == codeAPIKeyRejected
+	case ErrTemporary:
+		return e.Code == codeAPIKeyUnavailable
 	case ErrForbidden:
 		return e.Code == codeNoPermission
 	}

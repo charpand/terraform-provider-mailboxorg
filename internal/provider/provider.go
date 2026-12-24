@@ -9,6 +9,7 @@ import (
 
 	"github.com/charpand/terraform-provider-mailboxorg/internal/client"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
@@ -25,6 +26,7 @@ type mailboxorgProvider struct {
 type providerModel struct {
 	Username types.String `tfsdk:"username"`
 	Password types.String `tfsdk:"password"`
+	APIKey   types.String `tfsdk:"api_key"`
 	BaseURL  types.String `tfsdk:"base_url"`
 	Timeout  types.Int64  `tfsdk:"timeout"`
 }
@@ -54,6 +56,12 @@ func (p *mailboxorgProvider) Schema(_ context.Context, _ provider.SchemaRequest,
 				Sensitive:   true,
 				Description: "Password of the API user. Can also be set with the MAILBOXORG_PASSWORD environment variable.",
 			},
+			"api_key": schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
+				Description: "API key, instead of username and password; required for accounts with two-factor " +
+					"authentication. Can also be set with the MAILBOXORG_API_KEY environment variable.",
+			},
 			"base_url": schema.StringAttribute{
 				Optional:    true,
 				Description: "API endpoint. Defaults to " + client.DefaultBaseURL + ". Can also be set with MAILBOXORG_BASE_URL.",
@@ -74,7 +82,8 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 	}
 
 	for name, v := range map[string]interface{ IsUnknown() bool }{
-		"username": cfg.Username, "password": cfg.Password, "base_url": cfg.BaseURL, "timeout": cfg.Timeout,
+		"username": cfg.Username, "password": cfg.Password, "api_key": cfg.APIKey,
+		"base_url": cfg.BaseURL, "timeout": cfg.Timeout,
 	} {
 		if v.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(path.Root(name), "Unknown provider value",
@@ -85,8 +94,6 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 		return
 	}
 
-	username := stringOrEnv(cfg.Username, "MAILBOXORG_USERNAME")
-	password := stringOrEnv(cfg.Password, "MAILBOXORG_PASSWORD")
 	baseURL := stringOrEnv(cfg.BaseURL, "MAILBOXORG_BASE_URL")
 
 	timeout := time.Duration(0)
@@ -101,26 +108,66 @@ func (p *mailboxorgProvider) Configure(ctx context.Context, req provider.Configu
 		timeout = time.Duration(secs) * time.Second
 	}
 
-	if username == "" {
-		resp.Diagnostics.AddAttributeError(path.Root("username"), "Missing username",
-			"Set the username attribute or the MAILBOXORG_USERNAME environment variable.")
-	}
-	if password == "" {
-		resp.Diagnostics.AddAttributeError(path.Root("password"), "Missing password",
-			"Set the password attribute or the MAILBOXORG_PASSWORD environment variable.")
-	}
+	clientCfg, diags := credentials(cfg)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	clientCfg.BaseURL, clientCfg.Timeout = baseURL, timeout
 
 	// No network call here: the client logs in on first use.
-	c, err := client.New(client.Config{BaseURL: baseURL, Username: username, Password: password, Timeout: timeout})
+	c, err := client.New(clientCfg)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to create mailbox.org client", err.Error())
 		return
 	}
 	resp.DataSourceData = c
 	resp.ResourceData = c
+}
+
+// credentials picks the authentication method. A method set in the
+// configuration wins over the environment, so that an alias with its own login
+// is not taken over by a variable meant for another one. Two methods at the same
+// level are an error: they may belong to different accounts.
+func credentials(cfg providerModel) (client.Config, diag.Diagnostics) {
+	var diags diag.Diagnostics
+
+	keyConfigured := !cfg.APIKey.IsNull()
+	loginConfigured := !cfg.Username.IsNull() || !cfg.Password.IsNull()
+	envKey := os.Getenv("MAILBOXORG_API_KEY")
+	envLogin := os.Getenv("MAILBOXORG_USERNAME") != "" || os.Getenv("MAILBOXORG_PASSWORD") != ""
+
+	switch {
+	case keyConfigured && loginConfigured:
+		diags.AddAttributeError(path.Root("api_key"), "Conflicting authentication",
+			"Set either api_key or username and password, not both.")
+		return client.Config{}, diags
+	case !keyConfigured && !loginConfigured && envKey != "" && envLogin:
+		diags.AddError("Conflicting authentication",
+			"MAILBOXORG_API_KEY and MAILBOXORG_USERNAME or MAILBOXORG_PASSWORD are both set. "+
+				"Unset one method, or choose one in the provider configuration.")
+		return client.Config{}, diags
+	}
+
+	if keyConfigured || (!loginConfigured && envKey != "") {
+		key := stringOrEnv(cfg.APIKey, "MAILBOXORG_API_KEY")
+		if key == "" {
+			diags.AddAttributeError(path.Root("api_key"), "Missing API key", "The api_key attribute is empty.")
+		}
+		return client.Config{APIKey: key}, diags
+	}
+
+	username := stringOrEnv(cfg.Username, "MAILBOXORG_USERNAME")
+	password := stringOrEnv(cfg.Password, "MAILBOXORG_PASSWORD")
+	if username == "" {
+		diags.AddAttributeError(path.Root("username"), "Missing username",
+			"Set the username attribute or the MAILBOXORG_USERNAME environment variable, or use an API key (api_key).")
+	}
+	if password == "" {
+		diags.AddAttributeError(path.Root("password"), "Missing password",
+			"Set the password attribute or the MAILBOXORG_PASSWORD environment variable, or use an API key (api_key).")
+	}
+	return client.Config{Username: username, Password: password}, diags
 }
 
 func stringOrEnv(v types.String, env string) string {

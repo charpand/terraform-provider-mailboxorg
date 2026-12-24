@@ -43,8 +43,13 @@ data "mailboxorg_domain" "example" {
 |---|---|---|
 | `username` | `MAILBOXORG_USERNAME` | |
 | `password` | `MAILBOXORG_PASSWORD` | |
+| `api_key` | `MAILBOXORG_API_KEY` | |
 | `base_url` | `MAILBOXORG_BASE_URL` | `https://api.mailbox.org/v1/` |
 | `timeout` (seconds) | `MAILBOXORG_TIMEOUT` | `60` |
+
+Use `api_key` instead of a username and password, for example for accounts with
+two-factor authentication; see the [provider documentation](docs/index.md) for
+precedence.
 
 The API user decides what can be read: `mailboxorg_domain` only works for
 domains the user manages (verified with a login that manages the domain). A

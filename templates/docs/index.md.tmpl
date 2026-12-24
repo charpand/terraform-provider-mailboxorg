@@ -16,18 +16,28 @@ pre-release and currently offers data sources only.
 
 ## Authentication
 
-The provider logs in with a username and password. Set them with the `username`
-and `password` attributes or with environment variables. An attribute takes
-precedence over its environment variable.
+The provider takes either a username and password or an API key. Set them with
+attributes or environment variables.
 
 | Attribute | Environment variable | Default |
 |---|---|---|
 | `username` | `MAILBOXORG_USERNAME` | |
 | `password` | `MAILBOXORG_PASSWORD` | |
+| `api_key` | `MAILBOXORG_API_KEY` | |
 | `base_url` | `MAILBOXORG_BASE_URL` | `https://api.mailbox.org/v1/` |
 | `timeout` (seconds) | `MAILBOXORG_TIMEOUT` | `60` |
 
-Accounts with two-factor authentication cannot log in with a password, so the
-provider does not support them yet.
+A method set in the provider block takes precedence over the environment
+variables of the other one. Setting both in the provider block, or both in the
+environment without choosing one in the block, is an error.
+
+### API keys
+
+Accounts with two-factor authentication cannot log in with a password and need
+an [API key](https://api.mailbox.org/v1/doc/welcome/API-Key-Authentication.html).
+Create one in the mailbox.org console under your profile, "API access". A key
+has the permissions of the account that owns it and may expire. Pass it through
+an `ephemeral = true` variable or `MAILBOXORG_API_KEY`, because saved plan files
+keep the values of ordinary variables.
 
 {{ .SchemaMarkdown | trimspace }}
