@@ -87,8 +87,9 @@ data "mailboxorg_domain" "example" {
   receives the provider from its caller (`providers = { mailboxorg.account = mailboxorg.account }`).
 - Terraform cannot create providers dynamically with `for_each`; every login
   needs its own provider block (OpenTofu 1.9+ supports `for_each` on providers).
-- Passwords passed as variables can end up in plan files and state. Do not
-  commit them in `.tfvars` files.
+- Saved plan files keep the values of ordinary variables, also `sensitive`
+  ones. Declare password variables `ephemeral = true` (Terraform 1.10+,
+  OpenTofu 1.11+) and do not commit passwords in `.tfvars` files.
 
 ## Known limitations
 
@@ -113,6 +114,11 @@ data "mailboxorg_domain" "example" {
 make bootstrap   # go mod tidy
 make all         # format, lint, test, docs, validate
 ```
+
+The data sources are tested with Terraform and OpenTofu 1.10 and later.
+Resources with passwords will need 1.11 or later; see
+[write-only secrets](design/write-only-secrets.md). To test one version, run
+`./scripts/test-compat opentofu 1.13.13`.
 
 Unit tests need no credentials: they run against a fake JSON-RPC server
 (`internal/testutils`) and require a `terraform` binary on `PATH`.
