@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- API method reference inventory and verification gaps (`design/api-research.md`, [#48](https://github.com/charpand/terraform-provider-mailboxorg/issues/48))
 - Reads are retried after temporary failures, with exponential backoff and `Retry-After` support; `max_retries` and `max_retry_wait` set the limits. Changes are never retried ([#52](https://github.com/charpand/terraform-provider-mailboxorg/issues/52))
 - Debug log line per API request, without parameters or credentials
 - Error 218 names the DNS TXT record to create
