@@ -54,3 +54,24 @@ func List(ctx context.Context, c *client.Client, account, filter string) ([]Entr
 	}
 	return entries, nil
 }
+
+// SPF is the result of domain.validate.spf. The method reference names these
+// fields without types, so they are decoded as text.
+type SPF struct {
+	Valid     jsonx.Text `json:"valid"`
+	SPFShould jsonx.Text `json:"spf_should"`
+	SPFIs     jsonx.Text `json:"spf_is"`
+}
+
+// ValidateSPF returns the SPF check of one domain (domain.validate.spf). It
+// does not verify ownership of the domain.
+func ValidateSPF(ctx context.Context, c *client.Client, domain string) (*SPF, error) {
+	if strings.TrimSpace(domain) == "" {
+		return nil, errors.New("domains: domain must not be empty")
+	}
+	var s SPF
+	if err := c.Read(ctx, "domain.validate.spf", map[string]string{"domain": domain}, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
