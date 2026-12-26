@@ -1,10 +1,10 @@
-# Contributing to Mailboxorg Go API Library
+# Contributing to the Terraform Provider for mailbox.org
 
 First off, thank you for considering contributing to this project! It's people like you that make the open source community such a great place to learn, inspire, and create.
 
 ## Code of Conduct
 
-By participating in this project, you are expected to uphold our Code of Conduct. (Note: You can link to a specific CoC here if you have one).
+By participating in this project, you are expected to uphold our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## How Can I Contribute?
 
