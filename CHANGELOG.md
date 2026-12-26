@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Client: a mutation that fails with an invalid session (error 253) drops that session, so the next call logs in again; the mutation is still not resent ([#37](https://github.com/charpand/terraform-provider-mailboxorg/issues/37))
 
 ### Changed
+- CONTRIBUTING: the title names this provider and the code of conduct is linked ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
 - README: the status line no longer names 0.1.0 as the only release and links to the changelog instead
 - Renovate: `renovate.json` now extends `config:best-practices` (digest pinning) and automerges minor and patch updates for GitHub Actions, Go modules, Terraform and mise, grouped by ecosystem; it was an empty config before, and it requests reviews from the `maintainers` team. The rules match `terraform-provider-openprovider`
 
