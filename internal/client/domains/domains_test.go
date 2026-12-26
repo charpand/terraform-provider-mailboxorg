@@ -99,3 +99,35 @@ func TestListSendsFilterAndDecodes(t *testing.T) {
 		t.Fatal("expected error for empty account")
 	}
 }
+
+func TestValidateSPF(t *testing.T) {
+	srv := testutils.NewFakeServer(t)
+	srv.Handle("auth", func(testutils.Call) (any, *testutils.RPCError) {
+		return map[string]string{"session": "s", "level": "reseller"}, nil
+	})
+	srv.Handle("domain.validate.spf", func(call testutils.Call) (any, *testutils.RPCError) {
+		var p map[string]string
+		_ = json.Unmarshal(call.Params, &p)
+		if p["domain"] != "example.com" {
+			return nil, &testutils.RPCError{Code: 8, Message: "no permission"}
+		}
+		return json.RawMessage(`{"domain":"example.com","valid":false,"spf_should":"v=spf1 include:mailbox.org","spf_is":null}`), nil
+	})
+	c, err := client.New(client.Config{BaseURL: srv.URL, Username: "u", Password: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := domains.ValidateSPF(context.Background(), c, "example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Valid != "false" || s.SPFShould != "v=spf1 include:mailbox.org" || s.SPFIs != "" {
+		t.Fatalf("unexpected result %+v", s)
+	}
+	if _, err := domains.ValidateSPF(context.Background(), c, "other.example"); err == nil {
+		t.Fatal("expected the API error")
+	}
+	if _, err := domains.ValidateSPF(context.Background(), c, " "); err == nil {
+		t.Fatal("expected an error for an empty domain")
+	}
+}

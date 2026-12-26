@@ -14,6 +14,7 @@ each release contains.
 |---|---|---|
 | Data source | `mailboxorg_domain` | `domain.get` |
 | Data source | `mailboxorg_domains` | `domain.list` |
+| Data source | `mailboxorg_domain_spf` | `domain.validate.spf` |
 | Data source | `mailboxorg_mail` | `mail.get` |
 | Data source | `mailboxorg_mails` | `mail.list` |
 
