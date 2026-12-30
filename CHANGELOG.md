@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.github/copilot-instructions.md` and `.github/agents/coding-agent.md` point GitHub Copilot and other coding agents to `CLAUDE.md`, as in `terraform-provider-openprovider`
 - `CLAUDE.md` requires English for everything in the repository, including issues and pull requests
 - Guides for authentication, secrets and state, and for API behaviour and limitations ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
+- Guides for the architecture and for Terraform and OpenTofu compatibility ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
 
 ### Fixed
 - Client: HTTP redirects are no longer followed; they would send the credentials again and could replay a mutation
