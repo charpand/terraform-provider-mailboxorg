@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs: the provider index page described the OpenProvider provider; it now describes mailbox.org and its authentication ([#50](https://github.com/charpand/terraform-provider-mailboxorg/issues/50))
 - Client: a mutation that was sent but got no usable answer (non-JSON body, HTTP error status without a JSON-RPC error, neither result nor error, result of an unexpected type) now reports an unknown outcome instead of a plain transport or decode error ([#36](https://github.com/charpand/terraform-provider-mailboxorg/issues/36))
 - Client: a mutation that fails with an invalid session (error 253) drops that session, so the next call logs in again; the mutation is still not resent ([#37](https://github.com/charpand/terraform-provider-mailboxorg/issues/37))
+- Docs tooling: `goldmark` is upgraded to 1.7.17 for GO-2026-5320; it is used to generate the documentation ([#69](https://github.com/charpand/terraform-provider-mailboxorg/issues/69))
 
 ### Changed
 - CONTRIBUTING: the title names this provider and the code of conduct is linked ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
