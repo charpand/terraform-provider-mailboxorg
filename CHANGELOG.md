@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 ### Added
 - `mailboxorg_domain_spf` data source that compares the SPF record of a domain with the one mailbox.org expects ([#54](https://github.com/charpand/terraform-provider-mailboxorg/issues/54))
 - API method reference inventory and verification gaps (`design/api-research.md`, [#48](https://github.com/charpand/terraform-provider-mailboxorg/issues/48))
