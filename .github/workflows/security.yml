@@ -10,8 +10,6 @@ name: Security
 # Also runs daily: new advisories appear without any commit to this repository.
 # Build, test and release live in ci.yml; OpenSSF Scorecard stays in
 # scorecard.yml because its publish verification restricts the workflow shape.
-# Dependency and code scanning by Snyk runs through the Snyk GitHub App
-# (`security/snyk` and `code/snyk` commit statuses), not in this workflow.
 
 on:
   push:
