@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Guides for authentication, secrets and state, and for API behaviour and limitations ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
 - Guides for the architecture and for Terraform and OpenTofu compatibility ([#62](https://github.com/charpand/terraform-provider-mailboxorg/issues/62))
 
+### Removed
+- Snyk is no longer used for scanning; `govulncheck`, `trivy`, `grype` and CodeQL remain ([#69](https://github.com/charpand/terraform-provider-mailboxorg/issues/69))
+
 ### Fixed
 - Client: HTTP redirects are no longer followed; they would send the credentials again and could replay a mutation
 - Provider: a `timeout` attribute of zero or less is now rejected instead of replaced by the default
