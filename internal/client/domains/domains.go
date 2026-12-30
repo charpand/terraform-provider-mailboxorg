@@ -55,12 +55,12 @@ func List(ctx context.Context, c *client.Client, account, filter string) ([]Entr
 	return entries, nil
 }
 
-// SPF is the result of domain.validate.spf. The method reference names these
-// fields without types, so they are decoded as text.
+// SPF is the result of domain.validate.spf. A live call for a domain with a
+// valid record returned valid as a boolean and no spf_is field.
 type SPF struct {
-	Valid     jsonx.Text `json:"valid"`
-	SPFShould jsonx.Text `json:"spf_should"`
-	SPFIs     jsonx.Text `json:"spf_is"`
+	Valid     jsonx.Flag  `json:"valid"`
+	SPFShould jsonx.Text  `json:"spf_should"`
+	SPFIs     *jsonx.Text `json:"spf_is"` // nil when the API leaves it out
 }
 
 // ValidateSPF returns the SPF check of one domain (domain.validate.spf). It

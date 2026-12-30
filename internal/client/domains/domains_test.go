@@ -121,7 +121,7 @@ func TestValidateSPF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Valid != "false" || s.SPFShould != "v=spf1 include:mailbox.org" || s.SPFIs != "" {
+	if bool(s.Valid) || s.SPFShould != "v=spf1 include:mailbox.org" || s.SPFIs != nil {
 		t.Fatalf("unexpected result %+v", s)
 	}
 	if _, err := domains.ValidateSPF(context.Background(), c, "other.example"); err == nil {

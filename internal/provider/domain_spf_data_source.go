@@ -26,7 +26,7 @@ type domainSPFDataSource struct {
 type domainSPFModel struct {
 	ID        types.String `tfsdk:"id"`
 	Domain    types.String `tfsdk:"domain"`
-	Valid     types.String `tfsdk:"valid"`
+	Valid     types.Bool   `tfsdk:"valid"`
 	SPFShould types.String `tfsdk:"spf_should"`
 	SPFIs     types.String `tfsdk:"spf_is"`
 }
@@ -42,9 +42,9 @@ func (d *domainSPFDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 		Attributes: map[string]schema.Attribute{
 			"id":         schema.StringAttribute{Computed: true, Description: "The domain name."},
 			"domain":     schema.StringAttribute{Required: true, Description: "The domain name to check."},
-			"valid":      schema.StringAttribute{Computed: true, Description: "SPF status as reported by mailbox.org, returned as text because its type is not documented."},
+			"valid":      schema.BoolAttribute{Computed: true, Description: "Whether mailbox.org considers the SPF record valid."},
 			"spf_should": schema.StringAttribute{Computed: true, Description: "SPF string that mailbox.org expects."},
-			"spf_is":     schema.StringAttribute{Computed: true, Description: "SPF entry that the domain has."},
+			"spf_is":     schema.StringAttribute{Computed: true, Description: "SPF entry that the domain has. Null when the API does not return it, as seen for a valid record."},
 		},
 	}
 }
@@ -80,8 +80,8 @@ func (d *domainSPFDataSource) Read(ctx context.Context, req datasource.ReadReque
 	}
 
 	state.ID = state.Domain
-	state.Valid = types.StringValue(string(res.Valid))
+	state.Valid = types.BoolValue(bool(res.Valid))
 	state.SPFShould = types.StringValue(string(res.SPFShould))
-	state.SPFIs = types.StringValue(string(res.SPFIs))
+	state.SPFIs = types.StringPointerValue((*string)(res.SPFIs))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
