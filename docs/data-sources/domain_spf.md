@@ -32,6 +32,6 @@ output "expected_spf" {
 ### Read-Only
 
 - `id` (String) The domain name.
-- `spf_is` (String) SPF entry that the domain has.
+- `spf_is` (String) SPF entry that the domain has. Null when the API does not return it, as seen for a valid record.
 - `spf_should` (String) SPF string that mailbox.org expects.
-- `valid` (String) SPF status as reported by mailbox.org, returned as text because its type is not documented.
+- `valid` (Boolean) Whether mailbox.org considers the SPF record valid.

@@ -58,3 +58,20 @@ func TestDomainSPFDataSourceExplainsNoPermission(t *testing.T) {
 		}},
 	})
 }
+
+func TestDomainSPFDataSourceWithoutCurrentRecord(t *testing.T) {
+	srv := fakeAPI(t)
+	srv.Handle("domain.validate.spf", func(testutils.Call) (any, *testutils.RPCError) {
+		return map[string]any{"domain": "example.com", "valid": true, "spf_should": "v=spf1 include:mailbox.org"}, nil
+	})
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: protoV6Factories,
+		Steps: []resource.TestStep{{
+			Config: spfConfig(srv.URL),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("data.mailboxorg_domain_spf.this", "valid", "true"),
+				resource.TestCheckNoResourceAttr("data.mailboxorg_domain_spf.this", "spf_is"),
+			),
+		}},
+	})
+}
